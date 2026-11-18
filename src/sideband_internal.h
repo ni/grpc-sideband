@@ -189,6 +189,7 @@ public:
     bool FinishDirectRead() override;
     uint8_t* BeginDirectWrite() override;
     bool FinishDirectWrite(int64_t byteCount) override;
+    int64_t BufferSize() const override;
 public:
     static void QueueSidebandConnection(::SidebandStrategy strategy, const std::string& id, bool waitForReader, bool waitForWriter, int64_t bufferSize);
     static RdmaSidebandData* ClientInit(const std::string& sidebandServiceUrl, bool lowLatency, const std::string& usageId, int64_t bufferSize);

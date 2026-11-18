@@ -30,6 +30,11 @@ Socket EOF, including a partial length prefix or payload followed by EOF, ends
 the read instead of retrying. Close the sideband stream after a failed read or
 write rather than trying to resynchronize its framing.
 
+For RDMA, each message carries an 8-byte length prefix inside the configured
+region, so `SidebandData_BufferSize` returns the region size minus 8. Received
+frames are rejected when the prefix is negative or describes more data than
+was received.
+
 ## Sockets listen address
 
 `RunSidebandSocketsAccept` binds its IPv4 listener to the address it is given.
