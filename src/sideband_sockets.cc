@@ -320,6 +320,11 @@ bool SocketSidebandData::Read(uint8_t* bytes, int64_t bufferSize, int64_t* numBy
 //---------------------------------------------------------------------
 bool SocketSidebandData::WriteLengthPrefixed(const uint8_t* bytes, int64_t byteCount)
 {
+    if (byteCount < 0 || byteCount > BufferSize())
+    {
+        std::cout << "Invalid sideband payload length: " << byteCount << std::endl;
+        return false;
+    }
     auto result = WriteToSocket(&byteCount, sizeof(int64_t));
     if (result)
     {

@@ -81,23 +81,38 @@ inline bool ReadSidebandMessage(int64_t dataToken, google::protobuf::MessageLite
 }
 
 //---------------------------------------------------------------------
+// Returns the serialized byte count, or 0 if the message exceeds BufferSize()
+// or serialization or the transport fails. An empty message also returns 0.
 //---------------------------------------------------------------------
 inline int64_t WriteSidebandMessage(int64_t dataToken, const google::protobuf::MessageLite& message)
 {
     auto byteSize = message.ByteSizeLong();
+    const auto capacity = SidebandData_BufferSize(dataToken);
+    if (capacity < 0 ||
+        byteSize > static_cast<uint64_t>(capacity) ||
+        byteSize > static_cast<size_t>((std::numeric_limits<int>::max)()))
+    {
+        return 0;
+    }
     if (SidebandData_SupportsDirectReadWrite(dataToken) == 1)
     {
         uint8_t* buffer = nullptr;
-        SidebandData_BeginDirectWrite(dataToken, &buffer);
-        message.SerializeToArray(buffer, byteSize);
-        SidebandData_FinishDirectWrite(dataToken, byteSize);
+        if (SidebandData_BeginDirectWrite(dataToken, &buffer) != 0 ||
+            !message.SerializeToArray(buffer, static_cast<int>(byteSize)) ||
+            SidebandData_FinishDirectWrite(dataToken, static_cast<int64_t>(byteSize)) != 0)
+        {
+            return 0;
+        }
     }
     else
     {
         uint8_t* buffer = nullptr;
-        SidebandData_SerializeBuffer(dataToken, &buffer);
-        message.SerializeToArray(buffer, byteSize);
-        SidebandData_WriteLengthPrefixed(dataToken, buffer, byteSize);
+        if (SidebandData_SerializeBuffer(dataToken, &buffer) != 0 ||
+            !message.SerializeToArray(buffer, static_cast<int>(byteSize)) ||
+            SidebandData_WriteLengthPrefixed(dataToken, buffer, static_cast<int64_t>(byteSize)) != 0)
+        {
+            return 0;
+        }
     }
-    return byteSize;
+    return static_cast<int64_t>(byteSize);
 }

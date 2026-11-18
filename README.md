@@ -21,6 +21,10 @@ that the transport can carry. `ReadSidebandMessage` rejects negative lengths,
 lengths above this size, and lengths above `INT_MAX` before reading or parsing a
 payload. Zero-length messages are valid. `ReadSidebandMessage` returns `false`
 for invalid frames, failed or incomplete reads, and parse failures.
+`WriteSidebandMessage` checks the serialized size against the same limit before
+serializing, and returns `0` on capacity, serialization, or transport failure.
+Otherwise it returns the serialized byte count, which is also `0` for an empty
+message.
 
 Socket EOF, including a partial length prefix or payload followed by EOF, ends
 the read instead of retrying. Close the sideband stream after a failed read or
