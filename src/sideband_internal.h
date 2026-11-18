@@ -70,6 +70,7 @@ public:
     bool FinishDirectWrite(int64_t byteCount) override;
 
     const std::string& UsageId() override;
+    int64_t BufferSize() const override;
     uint8_t* GetBuffer();
 
 public:
@@ -111,6 +112,7 @@ public:
     bool FinishDirectWrite(int64_t byteCount) override;
 
     const std::string& UsageId() override;
+    int64_t BufferSize() const override;
 
 public:
     static DoubleBufferedSharedMemorySidebandData* InitNew(int64_t bufferSize);

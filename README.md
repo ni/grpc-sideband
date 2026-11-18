@@ -26,6 +26,10 @@ serializing, and returns `0` on capacity, serialization, or transport failure.
 Otherwise it returns the serialized byte count, which is also `0` for an empty
 message.
 
+Shared memory stores an 8-byte length prefix at the start of the mapping, so
+`SidebandData_BufferSize` returns the mapping size minus 8. This keeps a length
+read from the mapping, which another process can write, inside the mapping.
+
 Socket EOF, including a partial length prefix or payload followed by EOF, ends
 the read instead of retrying. Close the sideband stream after a failed read or
 write rather than trying to resynchronize its framing.

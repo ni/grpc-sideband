@@ -63,6 +63,14 @@ const std::string& SharedMemorySidebandData::UsageId()
 }
 
 //---------------------------------------------------------------------
+// The mapping holds an 8-byte length prefix followed by the payload.
+//---------------------------------------------------------------------
+int64_t SharedMemorySidebandData::BufferSize() const
+{
+    return _bufferSize > static_cast<int64_t>(sizeof(int64_t)) ? _bufferSize - static_cast<int64_t>(sizeof(int64_t)) : 0;
+}
+
+//---------------------------------------------------------------------
 //---------------------------------------------------------------------
 inline uint8_t* SharedMemorySidebandData::GetBuffer()
 {
@@ -345,4 +353,11 @@ bool DoubleBufferedSharedMemorySidebandData::FinishDirectWrite(int64_t byteCount
 const std::string& DoubleBufferedSharedMemorySidebandData::UsageId()
 {
     return _id;
+}
+
+//---------------------------------------------------------------------
+//---------------------------------------------------------------------
+int64_t DoubleBufferedSharedMemorySidebandData::BufferSize() const
+{
+    return _bufferA.BufferSize();
 }
