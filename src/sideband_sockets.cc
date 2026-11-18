@@ -388,6 +388,49 @@ std::string GetSocketsPort()
 }
 
 //---------------------------------------------------------------------
+// The listener is IPv4 only. An empty address listens on loopback; "[::]",
+// "::" and "0.0.0.0" listen on all interfaces; "[::1]" and "::1" map to
+// 127.0.0.1. Other IPv6 addresses are rejected rather than widened.
+//---------------------------------------------------------------------
+static bool ResolveSidebandListenAddress(const std::string& address, in_addr* listenAddress)
+{
+    std::string host = address;
+    if (host.size() >= 2 && host.front() == '[' && host.back() == ']')
+    {
+        host = host.substr(1, host.size() - 2);
+    }
+    if (host.empty() || host == "::1" || host == "localhost")
+    {
+        listenAddress->s_addr = htonl(INADDR_LOOPBACK);
+        return true;
+    }
+    if (host == "::" || host == "0.0.0.0")
+    {
+        listenAddress->s_addr = htonl(INADDR_ANY);
+        return true;
+    }
+    if (inet_pton(AF_INET, host.c_str(), listenAddress) == 1)
+    {
+        return true;
+    }
+    if (host.find(':') != std::string::npos)
+    {
+        return false;
+    }
+    addrinfo hints {};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* resolved = nullptr;
+    if (getaddrinfo(host.c_str(), nullptr, &hints, &resolved) != 0 || resolved == nullptr)
+    {
+        return false;
+    }
+    *listenAddress = reinterpret_cast<sockaddr_in*>(resolved->ai_addr)->sin_addr;
+    freeaddrinfo(resolved);
+    return true;
+}
+
+//---------------------------------------------------------------------
 //---------------------------------------------------------------------
 int32_t _SIDEBAND_FUNC RunSidebandSocketsAccept(const char* address, int port, std::atomic<bool>& stop_flag)
 {
@@ -403,6 +446,13 @@ int32_t _SIDEBAND_FUNC RunSidebandSocketsAccept(const char* address, int port, s
     s_SidebandSocketsAddress = address;
     s_SidebandSocketsPort = port;
 
+    in_addr listenAddress {};
+    if (!ResolveSidebandListenAddress(s_SidebandSocketsAddress, &listenAddress))
+    {
+       std::cout << "Unable to resolve sideband address \"" << address << "\". Sideband streaming will be disabled." << std::endl;
+       return -1;
+    }
+
     // create a socket
     sockfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sockfd < 0)
@@ -414,7 +464,7 @@ int32_t _SIDEBAND_FUNC RunSidebandSocketsAccept(const char* address, int port, s
     memset((char *) &serv_addr, 0, sizeof(serv_addr));
 
     serv_addr.sin_family = AF_INET;
-    serv_addr.sin_addr.s_addr = INADDR_ANY;
+    serv_addr.sin_addr = listenAddress;
     serv_addr.sin_port = htons(port);
 
     if (bind(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0)

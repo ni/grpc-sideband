@@ -30,6 +30,19 @@ Socket EOF, including a partial length prefix or payload followed by EOF, ends
 the read instead of retrying. Close the sideband stream after a failed read or
 write rather than trying to resynchronize its framing.
 
+## Sockets listen address
+
+`RunSidebandSocketsAccept` binds its IPv4 listener to the address it is given.
+An empty address binds to loopback (`127.0.0.1`), so the sideband port is not
+reachable from other machines unless you request it. `[::]`, `::`, and `0.0.0.0`
+bind to all interfaces. `[::1]`, `::1`, and `localhost` bind to `127.0.0.1`. An
+IPv4 literal or host name binds to that IPv4 address. Other IPv6 addresses are
+not supported; the accept function logs an error and returns `-1` instead of
+binding more widely than requested.
+
+Earlier versions always bound to all interfaces. To keep that behavior, pass
+`[::]` or `0.0.0.0`.
+
 ---
 ## Examples
 The [gprc-perf](https://github.com/ni/grpc-perf) performance testing repo contains examples on how you can incorporate sideband communication into your gRPC based API.
