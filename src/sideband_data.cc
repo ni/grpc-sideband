@@ -106,7 +106,7 @@ int32_t _SIDEBAND_FUNC SidebandData_ReadLengthPrefix(int64_t sidebandToken, int6
 {
     auto sidebandData = reinterpret_cast<SidebandData*>(sidebandToken);
     *length = sidebandData->ReadLengthPrefix();
-    return 0;
+    return *length >= 0 ? 0 : -1;
 }
 
 //---------------------------------------------------------------------
@@ -170,6 +170,14 @@ int32_t _SIDEBAND_FUNC SidebandData_SerializeBuffer(int64_t sidebandToken, uint8
     auto sidebandData = reinterpret_cast<SidebandData*>(sidebandToken);
     *buffer = sidebandData->SerializeBuffer();
     return 0;
+}
+
+//---------------------------------------------------------------------
+//---------------------------------------------------------------------
+int64_t _SIDEBAND_FUNC SidebandData_BufferSize(int64_t sidebandToken)
+{
+    auto sidebandData = reinterpret_cast<SidebandData*>(sidebandToken);
+    return sidebandData->BufferSize();
 }
 
 //---------------------------------------------------------------------

@@ -6,6 +6,7 @@
 #pragma warning(disable : 4267)
 
 #include <cstdint>
+#include <limits>
 #include <data_moniker.pb.h>
 #include "sideband_data.h"
 #include "sideband_internal.h"
@@ -30,6 +31,17 @@ inline int64_t InitClientSidebandData(const ni::data_monikers::BeginMonikerSideb
 
 //---------------------------------------------------------------------
 //---------------------------------------------------------------------
+inline bool IsValidSidebandMessageLength(int64_t dataToken, int64_t length)
+{
+    return length >= 0 &&
+        length <= SidebandData_BufferSize(dataToken) &&
+        length <= (std::numeric_limits<int>::max)();
+}
+
+//---------------------------------------------------------------------
+// Returns false for invalid frames, failed or short reads, and parse failures.
+// The caller should close the stream after a failure; framing is not recoverable.
+//---------------------------------------------------------------------
 inline bool ReadSidebandMessage(int64_t dataToken, google::protobuf::MessageLite* message)
 {
     bool success = false;
@@ -37,20 +49,33 @@ inline bool ReadSidebandMessage(int64_t dataToken, google::protobuf::MessageLite
     {
         int64_t bufferSize = 0;
         const uint8_t* buffer = nullptr;
-        SidebandData_BeginDirectReadLengthPrefixed(dataToken, &bufferSize, &buffer);
-        success = message->ParseFromArray(buffer, bufferSize);
-        SidebandData_FinishDirectRead(dataToken);
+        if (SidebandData_BeginDirectReadLengthPrefixed(dataToken, &bufferSize, &buffer) != 0)
+        {
+            return false;
+        }
+        if (IsValidSidebandMessageLength(dataToken, bufferSize))
+        {
+            success = message->ParseFromArray(buffer, static_cast<int>(bufferSize));
+        }
+        success = SidebandData_FinishDirectRead(dataToken) == 0 && success;
     }
     else
     {
         int64_t bufferSize = 0;
-        SidebandData_ReadLengthPrefix(dataToken, &bufferSize);
+        if (SidebandData_ReadLengthPrefix(dataToken, &bufferSize) != 0 ||
+            !IsValidSidebandMessageLength(dataToken, bufferSize))
+        {
+            return false;
+        }
         int64_t bytesRead = 0;
         uint8_t* buffer = nullptr;
-        SidebandData_SerializeBuffer(dataToken, &buffer);
-        SidebandData_ReadFromLengthPrefixed(dataToken, buffer, bufferSize, &bytesRead);
-        success = message->ParseFromArray(buffer, bufferSize);
-        assert(success);
+        if (SidebandData_SerializeBuffer(dataToken, &buffer) != 0 ||
+            SidebandData_ReadFromLengthPrefixed(dataToken, buffer, bufferSize, &bytesRead) != 0 ||
+            bytesRead != bufferSize)
+        {
+            return false;
+        }
+        success = message->ParseFromArray(buffer, static_cast<int>(bufferSize));
     }
     return success;
 }

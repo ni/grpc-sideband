@@ -39,6 +39,8 @@ public:
     virtual uint8_t* BeginDirectWrite() { return nullptr; }
     virtual bool FinishDirectWrite(int64_t byteCount) { return false; }
 
+    // Largest message payload, excluding any length prefix, that this transport can carry.
+    virtual int64_t BufferSize() const { return _bufferSize; }
     uint8_t* SerializeBuffer();
 
 private:
@@ -143,7 +145,7 @@ public:
     static SocketSidebandData* ClientInit(const std::string& sidebandServiceUrl, const std::string& usageId, int64_t bufferSize, bool lowLatency);
 
 private:
-    void ReadConnectionId();
+    bool ReadConnectionId();
     void ConnectToSocket(std::string address, std::string port, std::string usageId, bool lowLatency);
     bool WriteToSocket(const void* buffer, int64_t numBytes);
     bool ReadFromSocket(void* buffer, int64_t numBytes);

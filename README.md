@@ -14,6 +14,18 @@ The sideband channel supports a variety of methods for communication:
 
 This project supports Windows, Linux and Linux RT.
 
+## Message size and failure handling
+
+`SidebandData_BufferSize(token)` returns the largest message payload, in bytes,
+that the transport can carry. `ReadSidebandMessage` rejects negative lengths,
+lengths above this size, and lengths above `INT_MAX` before reading or parsing a
+payload. Zero-length messages are valid. `ReadSidebandMessage` returns `false`
+for invalid frames, failed or incomplete reads, and parse failures.
+
+Socket EOF, including a partial length prefix or payload followed by EOF, ends
+the read instead of retrying. Close the sideband stream after a failed read or
+write rather than trying to resynchronize its framing.
+
 ---
 ## Examples
 The [gprc-perf](https://github.com/ni/grpc-perf) performance testing repo contains examples on how you can incorporate sideband communication into your gRPC based API.

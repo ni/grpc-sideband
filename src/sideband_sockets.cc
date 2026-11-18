@@ -195,6 +195,11 @@ bool SocketSidebandData::ReadFromSocket(void* buffer, int64_t numBytes)
 #endif
         } while (recvAgain);
 
+        if (n == 0)
+        {
+            // The peer closed the connection; retrying would spin forever.
+            return false;
+        }
         if (n < 0)
         {
             std::cout << "Failed To read." << std::endl;
@@ -231,11 +236,15 @@ std::vector<std::string> SplitUrlString(const std::string& s)
 
 //---------------------------------------------------------------------
 //---------------------------------------------------------------------
-void SocketSidebandData::ReadConnectionId()
+bool SocketSidebandData::ReadConnectionId()
 {
     std::vector<char> buffer(ConnectIdLength());
-    ReadFromSocket(buffer.data(), ConnectIdLength());
+    if (!ReadFromSocket(buffer.data(), ConnectIdLength()))
+    {
+        return false;
+    }
     _id = std::string(buffer.data(), ConnectIdLength());
+    return true;
 }
 
 //---------------------------------------------------------------------
@@ -266,7 +275,13 @@ SocketSidebandData* SocketSidebandData::InitFromConnection(int socket)
         int result = setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&yes, sizeof(int));
     }
     auto sidebandData = new SocketSidebandData(socket, _nextConnectBufferSize, _nextConnectLowLatency);
-    sidebandData->ReadConnectionId();
+    if (!sidebandData->ReadConnectionId())
+    {
+        // Keep the queued connection pending for the real client.
+        std::cout << "Sideband connection closed before sending its id." << std::endl;
+        delete sidebandData;
+        return nullptr;
+    }
     RegisterSidebandData(sidebandData);
     _connectQueue.notify();
     return sidebandData;
@@ -317,6 +332,12 @@ bool SocketSidebandData::WriteLengthPrefixed(const uint8_t* bytes, int64_t byteC
 //---------------------------------------------------------------------
 bool SocketSidebandData::ReadFromLengthPrefixed(uint8_t* bytes, int64_t bufferSize, int64_t* numBytesRead)
 {
+    *numBytesRead = 0;
+    if (bufferSize < 0 || bufferSize > BufferSize())
+    {
+        std::cout << "Invalid sideband payload length: " << bufferSize << std::endl;
+        return false;
+    }
     return Read(bytes, bufferSize, numBytesRead);
 }
 
@@ -325,7 +346,10 @@ bool SocketSidebandData::ReadFromLengthPrefixed(uint8_t* bytes, int64_t bufferSi
 int64_t SocketSidebandData::ReadLengthPrefix()
 {
     int64_t bufferSize = 0;
-    ReadFromSocket(&bufferSize, sizeof(int64_t));
+    if (!ReadFromSocket(&bufferSize, sizeof(int64_t)))
+    {
+        return -1;
+    }
     return bufferSize;
 }
 

@@ -72,6 +72,7 @@ int32_t _SIDEBAND_FUNC SidebandData_FinishDirectRead(int64_t sidebandToken);
 int32_t _SIDEBAND_FUNC SidebandData_BeginDirectWrite(int64_t sidebandToken, uint8_t** buffer);
 int32_t _SIDEBAND_FUNC SidebandData_FinishDirectWrite(int64_t sidebandToken, int64_t byteCount);
 int32_t _SIDEBAND_FUNC SidebandData_SerializeBuffer(int64_t sidebandToken, uint8_t** buffer);
+int64_t _SIDEBAND_FUNC SidebandData_BufferSize(int64_t sidebandToken);
 
 //---------------------------------------------------------------------
 //---------------------------------------------------------------------
