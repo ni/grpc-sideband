@@ -14,6 +14,44 @@ The sideband channel supports a variety of methods for communication:
 
 This project supports Windows, Linux and Linux RT.
 
+## Message size and failure handling
+
+`SidebandData_BufferSize(token)` returns the largest message payload, in bytes,
+that the transport can carry. `ReadSidebandMessage` rejects negative lengths,
+lengths above this size, and lengths above `INT_MAX` before reading or parsing a
+payload. Zero-length messages are valid. `ReadSidebandMessage` returns `false`
+for invalid frames, failed or incomplete reads, and parse failures.
+`WriteSidebandMessage` checks the serialized size against the same limit before
+serializing, and returns `0` on capacity, serialization, or transport failure.
+Otherwise it returns the serialized byte count, which is also `0` for an empty
+message.
+
+Shared memory stores an 8-byte length prefix at the start of the mapping, so
+`SidebandData_BufferSize` returns the mapping size minus 8. This keeps a length
+read from the mapping, which another process can write, inside the mapping.
+
+Socket EOF, including a partial length prefix or payload followed by EOF, ends
+the read instead of retrying. Close the sideband stream after a failed read or
+write rather than trying to resynchronize its framing.
+
+For RDMA, each message carries an 8-byte length prefix inside the configured
+region, so `SidebandData_BufferSize` returns the region size minus 8. Received
+frames are rejected when the prefix is negative or describes more data than
+was received.
+
+## Sockets listen address
+
+`RunSidebandSocketsAccept` binds its IPv4 listener to the address it is given.
+An empty address binds to loopback (`127.0.0.1`), so the sideband port is not
+reachable from other machines unless you request it. `[::]`, `::`, and `0.0.0.0`
+bind to all interfaces. `[::1]`, `::1`, and `localhost` bind to `127.0.0.1`. An
+IPv4 literal or host name binds to that IPv4 address. Other IPv6 addresses are
+not supported; the accept function logs an error and returns `-1` instead of
+binding more widely than requested.
+
+Earlier versions always bound to all interfaces. To keep that behavior, pass
+`[::]` or `0.0.0.0`.
+
 ---
 ## Examples
 The [gprc-perf](https://github.com/ni/grpc-perf) performance testing repo contains examples on how you can incorporate sideband communication into your gRPC based API.

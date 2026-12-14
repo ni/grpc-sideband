@@ -210,6 +210,15 @@ bool RdmaSidebandData::FinishDirectWrite(int64_t byteCount)
 }
 
 //---------------------------------------------------------------------
+// Each region holds an 8-byte length prefix followed by the payload.
+//---------------------------------------------------------------------
+int64_t RdmaSidebandData::BufferSize() const
+{
+    auto regionSize = SidebandData::BufferSize();
+    return regionSize > static_cast<int64_t>(sizeof(int64_t)) ? regionSize - static_cast<int64_t>(sizeof(int64_t)) : 0;
+}
+
+//---------------------------------------------------------------------
 //---------------------------------------------------------------------
 const std::string& RdmaSidebandData::UsageId()
 {
@@ -435,7 +444,20 @@ const uint8_t* RdmaSidebandDataImp::BeginDirectReadLengthPrefixed(int64_t* buffe
     {
         return nullptr;
     }
-    *bufferSize = *reinterpret_cast<int64_t*>(_readBuffer.buffer);
+    // The prefix must describe a payload within the bytes actually received.
+    int64_t prefix = -1;
+    if (_readBuffer.buffer != nullptr &&
+        _readBuffer.usedSize >= sizeof(int64_t) &&
+        _readBuffer.usedSize <= _readBuffer.bufferSize)
+    {
+        memcpy(&prefix, _readBuffer.buffer, sizeof(prefix));
+    }
+    if (prefix < 0 || static_cast<uint64_t>(prefix) > _readBuffer.usedSize - sizeof(int64_t))
+    {
+        easyrdma_ReleaseReceivedBufferRegion(_connectedReadSession, &_readBuffer);
+        return nullptr;
+    }
+    *bufferSize = prefix;
     return static_cast<uint8_t*>(_readBuffer.buffer) + sizeof(int64_t);
 }
 
@@ -451,7 +473,12 @@ bool RdmaSidebandDataImp::FinishDirectRead()
 //---------------------------------------------------------------------
 uint8_t* RdmaSidebandDataImp::BeginDirectWrite()
 {
-    easyrdma_AcquireSendRegion(_connectedWriteSession, timeoutMs, &_writeBuffer);
+    _writeBuffer = {};
+    if (easyrdma_AcquireSendRegion(_connectedWriteSession, timeoutMs, &_writeBuffer) != easyrdma_Error_Success ||
+        _writeBuffer.buffer == nullptr)
+    {
+        return nullptr;
+    }
     return reinterpret_cast<uint8_t*>(_writeBuffer.buffer) + sizeof(int64_t);
 }
 
