@@ -195,6 +195,11 @@ bool SocketSidebandData::ReadFromSocket(void* buffer, int64_t numBytes)
 #endif
         } while (recvAgain);
 
+        if (n == 0)
+        {
+            // The peer closed the connection; retrying would spin forever.
+            return false;
+        }
         if (n < 0)
         {
             std::cout << "Failed To read." << std::endl;
@@ -231,11 +236,15 @@ std::vector<std::string> SplitUrlString(const std::string& s)
 
 //---------------------------------------------------------------------
 //---------------------------------------------------------------------
-void SocketSidebandData::ReadConnectionId()
+bool SocketSidebandData::ReadConnectionId()
 {
     std::vector<char> buffer(ConnectIdLength());
-    ReadFromSocket(buffer.data(), ConnectIdLength());
+    if (!ReadFromSocket(buffer.data(), ConnectIdLength()))
+    {
+        return false;
+    }
     _id = std::string(buffer.data(), ConnectIdLength());
+    return true;
 }
 
 //---------------------------------------------------------------------
@@ -266,7 +275,13 @@ SocketSidebandData* SocketSidebandData::InitFromConnection(int socket)
         int result = setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&yes, sizeof(int));
     }
     auto sidebandData = new SocketSidebandData(socket, _nextConnectBufferSize, _nextConnectLowLatency);
-    sidebandData->ReadConnectionId();
+    if (!sidebandData->ReadConnectionId())
+    {
+        // Keep the queued connection pending for the real client.
+        std::cout << "Sideband connection closed before sending its id." << std::endl;
+        delete sidebandData;
+        return nullptr;
+    }
     RegisterSidebandData(sidebandData);
     _connectQueue.notify();
     return sidebandData;
@@ -305,6 +320,11 @@ bool SocketSidebandData::Read(uint8_t* bytes, int64_t bufferSize, int64_t* numBy
 //---------------------------------------------------------------------
 bool SocketSidebandData::WriteLengthPrefixed(const uint8_t* bytes, int64_t byteCount)
 {
+    if (byteCount < 0 || byteCount > BufferSize())
+    {
+        std::cout << "Invalid sideband payload length: " << byteCount << std::endl;
+        return false;
+    }
     auto result = WriteToSocket(&byteCount, sizeof(int64_t));
     if (result)
     {
@@ -317,6 +337,12 @@ bool SocketSidebandData::WriteLengthPrefixed(const uint8_t* bytes, int64_t byteC
 //---------------------------------------------------------------------
 bool SocketSidebandData::ReadFromLengthPrefixed(uint8_t* bytes, int64_t bufferSize, int64_t* numBytesRead)
 {
+    *numBytesRead = 0;
+    if (bufferSize < 0 || bufferSize > BufferSize())
+    {
+        std::cout << "Invalid sideband payload length: " << bufferSize << std::endl;
+        return false;
+    }
     return Read(bytes, bufferSize, numBytesRead);
 }
 
@@ -325,7 +351,10 @@ bool SocketSidebandData::ReadFromLengthPrefixed(uint8_t* bytes, int64_t bufferSi
 int64_t SocketSidebandData::ReadLengthPrefix()
 {
     int64_t bufferSize = 0;
-    ReadFromSocket(&bufferSize, sizeof(int64_t));
+    if (!ReadFromSocket(&bufferSize, sizeof(int64_t)))
+    {
+        return -1;
+    }
     return bufferSize;
 }
 
@@ -359,6 +388,49 @@ std::string GetSocketsPort()
 }
 
 //---------------------------------------------------------------------
+// The listener is IPv4 only. An empty address listens on loopback; "[::]",
+// "::" and "0.0.0.0" listen on all interfaces; "[::1]" and "::1" map to
+// 127.0.0.1. Other IPv6 addresses are rejected rather than widened.
+//---------------------------------------------------------------------
+static bool ResolveSidebandListenAddress(const std::string& address, in_addr* listenAddress)
+{
+    std::string host = address;
+    if (host.size() >= 2 && host.front() == '[' && host.back() == ']')
+    {
+        host = host.substr(1, host.size() - 2);
+    }
+    if (host.empty() || host == "::1" || host == "localhost")
+    {
+        listenAddress->s_addr = htonl(INADDR_LOOPBACK);
+        return true;
+    }
+    if (host == "::" || host == "0.0.0.0")
+    {
+        listenAddress->s_addr = htonl(INADDR_ANY);
+        return true;
+    }
+    if (inet_pton(AF_INET, host.c_str(), listenAddress) == 1)
+    {
+        return true;
+    }
+    if (host.find(':') != std::string::npos)
+    {
+        return false;
+    }
+    addrinfo hints {};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* resolved = nullptr;
+    if (getaddrinfo(host.c_str(), nullptr, &hints, &resolved) != 0 || resolved == nullptr)
+    {
+        return false;
+    }
+    *listenAddress = reinterpret_cast<sockaddr_in*>(resolved->ai_addr)->sin_addr;
+    freeaddrinfo(resolved);
+    return true;
+}
+
+//---------------------------------------------------------------------
 //---------------------------------------------------------------------
 int32_t _SIDEBAND_FUNC RunSidebandSocketsAccept(const char* address, int port)
 {
@@ -374,6 +446,13 @@ int32_t _SIDEBAND_FUNC RunSidebandSocketsAccept(const char* address, int port)
     s_SidebandSocketsAddress = address;
     s_SidebandSocketsPort = port;
 
+    in_addr listenAddress {};
+    if (!ResolveSidebandListenAddress(s_SidebandSocketsAddress, &listenAddress))
+    {
+       std::cout << "Unable to resolve sideband address \"" << address << "\". Sideband streaming will be disabled." << std::endl;
+       return -1;
+    }
+
     // create a socket
     sockfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sockfd < 0)
@@ -385,7 +464,7 @@ int32_t _SIDEBAND_FUNC RunSidebandSocketsAccept(const char* address, int port)
     memset((char *) &serv_addr, 0, sizeof(serv_addr));
 
     serv_addr.sin_family = AF_INET;
-    serv_addr.sin_addr.s_addr = INADDR_ANY;
+    serv_addr.sin_addr = listenAddress;
     serv_addr.sin_port = htons(port);
 
     if (bind(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0)

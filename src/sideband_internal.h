@@ -39,6 +39,8 @@ public:
     virtual uint8_t* BeginDirectWrite() { return nullptr; }
     virtual bool FinishDirectWrite(int64_t byteCount) { return false; }
 
+    // Largest message payload, excluding any length prefix, that this transport can carry.
+    virtual int64_t BufferSize() const { return _bufferSize; }
     uint8_t* SerializeBuffer();
 
 private:
@@ -68,6 +70,7 @@ public:
     bool FinishDirectWrite(int64_t byteCount) override;
 
     const std::string& UsageId() override;
+    int64_t BufferSize() const override;
     uint8_t* GetBuffer();
 
 public:
@@ -109,6 +112,7 @@ public:
     bool FinishDirectWrite(int64_t byteCount) override;
 
     const std::string& UsageId() override;
+    int64_t BufferSize() const override;
 
 public:
     static DoubleBufferedSharedMemorySidebandData* InitNew(int64_t bufferSize);
@@ -143,7 +147,7 @@ public:
     static SocketSidebandData* ClientInit(const std::string& sidebandServiceUrl, const std::string& usageId, int64_t bufferSize, bool lowLatency);
 
 private:
-    void ReadConnectionId();
+    bool ReadConnectionId();
     void ConnectToSocket(std::string address, std::string port, std::string usageId, bool lowLatency);
     bool WriteToSocket(const void* buffer, int64_t numBytes);
     bool ReadFromSocket(void* buffer, int64_t numBytes);
@@ -187,6 +191,7 @@ public:
     bool FinishDirectRead() override;
     uint8_t* BeginDirectWrite() override;
     bool FinishDirectWrite(int64_t byteCount) override;
+    int64_t BufferSize() const override;
 public:
     static void QueueSidebandConnection(::SidebandStrategy strategy, const std::string& id, bool waitForReader, bool waitForWriter, int64_t bufferSize);
     static RdmaSidebandData* ClientInit(const std::string& sidebandServiceUrl, bool lowLatency, const std::string& usageId, int64_t bufferSize);
